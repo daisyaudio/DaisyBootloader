@@ -12,26 +12,26 @@ namespace daisy
 @{
 */
 
-#define SRAM_SPACE    0x80000U
+#define SRAM_SPACE 0x80000U
 #define ITCMRAM_SPACE 0x10000U
 #define PROGRAM_SPACE SRAM_SPACE + ITCMRAM_SPACE
-#define EXEC_START    0x24000000U
+#define EXEC_START 0x24000000U
 
 // TODO --  also make this part of qspi
 #define QSPI_INITIAL 0x90000000U
 
-#define DSY_SRAM_EXEC    __attribute__((section( ".sram_exec")))
-#define DSY_ITCMRAM_EXEC __attribute__((section( ".itcmram_exec")))
+#define DSY_SRAM_EXEC __attribute__((section(".sram_exec")))
+#define DSY_ITCMRAM_EXEC __attribute__((section(".itcmram_exec")))
 
-/** 
+/**
    @author Corvus Prudens
-   @date 14 July, 2021
+    @date 14 July, 2021
 
-   @brief Presents a DFU device and endpoints to the USB host,
-   and downloads an application if initiated within 5 seconds.
-   Jumps to existing program after if present. Breathing LED indicates
-   idle bootloader. An SOS pattern indicates the application is not
-   correctly configured to run from the bootloader.
+    @brief Presents a DFU device and endpoints to the USB host,
+    and downloads an application if initiated within 5 seconds.
+    Jumps to existing program after if present. Breathing LED indicates
+    idle bootloader. An SOS pattern indicates the application is not
+    correctly configured to run from the bootloader.
 */
 class Bootloader
 {
@@ -56,13 +56,13 @@ class Bootloader
     ~Bootloader() {}
 
     /** Initializes the Bootloader manager
-     * 
+     *
      *  \param seed Pointer to initialized seed hardware class
      */
-    Result Init(DaisySeed& seed);
+    Result Init(DaisySeed &seed);
 
     /** Handles audio and interface related processes. Currently
-     *  only updates the LED and button states, but may include 
+     *  only updates the LED and button states, but may include
      *  audio-based firmware updating in the future.
      */
     void AudioProcess(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size);
@@ -77,11 +77,10 @@ class Bootloader
      */
     void TriggerError(uint8_t error_code);
 
-    Bootloader(const Bootloader& other) = default;
-    Bootloader& operator=(const Bootloader& other) = default;
+    Bootloader(const Bootloader &other) = default;
+    Bootloader &operator=(const Bootloader &other) = default;
 
   private:
-
     Result DeInit();
 
     Result InitDFU();
@@ -102,9 +101,9 @@ class Bootloader
     };
 
     // FatFS operations
-    void UpdateLog(bool success, const char* attempted_file, uint32_t address, const char* message);
-    FatfsResult EnsureValidBinary(size_t file_size, System::MemoryRegion* mem);
-    FatfsResult LoadFAT(FILINFO* info);
+    void UpdateLog(bool success, const char *attempted_file, uint32_t address, const char *message);
+    FatfsResult EnsureValidBinary(size_t file_size, System::MemoryRegion *mem);
+    FatfsResult LoadFAT(FILINFO *info);
     FatfsResult SearchBin();
     FatfsResult TryLoadingSD();
     FatfsResult TryLoadingUSB();
@@ -117,8 +116,8 @@ class Bootloader
       USB,
     };
 
-    const char*  FatFS_Path_;
-    FATFS* FatFS_Obj_;
+    const char *FatFS_Path_;
+    FATFS *FatFS_Obj_;
 
     SdmmcHandler sd_;
     FatFSInterface fsi_;
@@ -127,7 +126,7 @@ class Bootloader
     FatfsMount mounted_media_;
     FIL FatfsFile_;
 
-    static constexpr const char* BOOTLOADER_LOG_NAME = "daisy_boot_log.txt";
+    static constexpr const char *BOOTLOADER_LOG_NAME = "daisy_boot_log.txt";
     static constexpr uint32_t PAGE_SIZE = 65536;
     static constexpr uint32_t FILE_BUFF_LEN = 1024;
     uint8_t file_data_[FILE_BUFF_LEN];
@@ -136,13 +135,13 @@ class Bootloader
     static constexpr uint32_t HAPPY_PERIOD_MS = 50;
     static constexpr uint32_t ERROR_PERIOD_MS = 600;
 
-    DaisySeed* hw_;
+    DaisySeed *hw_;
 
     DFUHandle dfu;
 
     State state_;
 
-    Switch boot_button_; 
+    Switch boot_button_;
     bool boot_button_pressed_;
     bool dfu_initialized_;
 
@@ -162,7 +161,6 @@ class Bootloader
     static constexpr uint32_t sine_hz_ = 1.f;
     float angle_;
     uint32_t pwm_tick_;
-
 };
 
 /** @} */
