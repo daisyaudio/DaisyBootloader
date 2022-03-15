@@ -143,8 +143,10 @@ class Bootloader
     State state_;
 
     Switch boot_button_; 
+    bool boot_button_pressed_;
     bool dfu_initialized_;
 
+    bool downloading_binary_;
     bool do_error_;
     bool error_led_;
     uint32_t error_tick_;

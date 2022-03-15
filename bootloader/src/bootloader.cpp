@@ -49,6 +49,9 @@ Bootloader::Result Bootloader::Init(DaisySeed& seed)
     mounted_media_ = FatfsMount::NONE;
     state_ = State::CHECK_SD;
 
+    boot_button_pressed_ = false;
+    downloading_binary_ = false;
+
     return Result::OK;
 }
 
@@ -160,7 +163,7 @@ void Bootloader::ManageLed()
     {
         ErrorLed();
     }
-    else if (dfu_initialized_ && dfu.GetDfuInitiated())
+    else if (downloading_binary_ || (dfu_initialized_ && dfu.GetDfuInitiated()))
     {
         hw_->SetLed(true);
     }
@@ -226,8 +229,9 @@ void Bootloader::AudioProcess(AudioHandle::InputBuffer in, AudioHandle::OutputBu
 
     boot_button_.Debounce();
 
-    if (boot_button_.Pressed())
+    if (boot_button_.RisingEdge())
     {
+        boot_button_pressed_ = true;
         do_happy_ = true;
     }
 }
@@ -250,6 +254,7 @@ void Bootloader::LoopProcess()
             }
             else if (res == FatfsResult::PRESENT)
             { 
+                DeinitFatfs();
                 LoadProgramAndJump();
                 // If we got here without restarting, the loading encountered an error
                 TriggerError(4);
@@ -274,6 +279,7 @@ void Bootloader::LoopProcess()
             }
             else if (res == FatfsResult::PRESENT)
             {
+                DeinitFatfs();
                 LoadProgramAndJump();
 
                 TriggerError(6);
@@ -291,6 +297,10 @@ void Bootloader::LoopProcess()
           // Fallthrough
         case State::INIT_DFU:
           InitDFU();
+
+          // In the case where an error is encountered during download from media,
+          // this should be reset
+          downloading_binary_ = false;
           state_ = State::AWAIT_DFU;
           break;
 
@@ -299,7 +309,7 @@ void Bootloader::LoopProcess()
         {
             if (dfu_initialized_)
             {
-                bool load_program = dfu.PollJump(boot_button_.Pressed(), do_error_);
+                bool load_program = dfu.PollJump(boot_button_pressed_, do_error_);
 
                 if (load_program)
                 {
@@ -465,6 +475,9 @@ Bootloader::FatfsResult Bootloader::LoadFAT(FILINFO* info)
     
   if (binary_check == FatfsResult::PRESENT)
   {
+      // Indicate that binary is being flashed
+      downloading_binary_ = true;
+
     // Write file data to QSPI
     UINT data_read;
     uint32_t data_written = 0;
