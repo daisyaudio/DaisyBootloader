@@ -295,9 +295,6 @@ DFUHandle::Result DFUHandle::Init(DaisySeed* seed)
     state_ = State::WAITING_ON_TIMEOUT;
     timeout_start_ = System::GetNow();
 
-    dsy_gpio_pin button{dsy_gpio_port::DSY_GPIOG, 3};
-    boot_button_.Init(button, 1000, Switch::TYPE_MOMENTARY, Switch::POLARITY_NORMAL, Switch::PULL_NONE);
-
     pwm_tick_ = timeout_start_;
     angle_ = 0;
 
@@ -311,17 +308,15 @@ DFUHandle::Result DFUHandle::DeInit()
     return pimpl_->DeInit();
 }
 
-bool DFUHandle::PollJump(bool delay_timeout)
+bool DFUHandle::PollJump(bool extension_button, bool delay_timeout)
 {
     // Prevents a jump during DFU download
     if (pimpl_->dfu_initiated)
         state_ = State::WAITING_ON_DFU;
 
-    boot_button_.Debounce();
-    if (boot_button_.RisingEdge())
+    if (extension_button)
     {
         state_ = State::WAITING_ON_DFU;
-        HappyBlink();
     }
 
     bool timeout_elapsed = System::GetNow() - timeout_start_ > timeout_;
@@ -341,16 +336,9 @@ bool DFUHandle::GetDfuComplete()
     return pimpl_->dfu_complete; 
 }
 
-void DFUHandle::HappyBlink()
+bool DFUHandle::GetDfuInitiated()
 {
-    unsigned int time = 50;
-    for (int i = 0; i < 2; i++)
-    {
-        hw_->SetLed(true);
-        System::Delay(time);
-        hw_->SetLed(false);
-        System::Delay(time);
-    }
+    return pimpl_->dfu_initiated;
 }
 
 // IRQ Handler

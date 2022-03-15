@@ -55,7 +55,7 @@ class DFUHandle
      * 
      *  \returns True if the bootloader should jump
      */
-    bool   PollJump(bool delay_timeout = false);
+    bool PollJump(bool extension_button, bool delay_timeout = false);
 
     void ResetPoll() { timeout_start_ = System::GetNow(); }
 
@@ -69,6 +69,7 @@ class DFUHandle
      */
     State  GetState() { return state_; }
     bool GetDfuComplete();
+    bool GetDfuInitiated();
 
     DFUHandle() : pimpl_(nullptr) {}
     DFUHandle(const DFUHandle& other) = default;
@@ -78,14 +79,10 @@ class DFUHandle
 
   private:
 
-    void HappyBlink();
-
     DaisySeed* hw_;
     Impl* pimpl_;
 
-    Switch boot_button_;
-
-    static constexpr uint32_t timeout_ = 2500; // 2.5 seconds
+    static constexpr uint32_t timeout_ = 1750; // 1.75 seconds
     uint32_t timeout_start_;
     State state_;
 
