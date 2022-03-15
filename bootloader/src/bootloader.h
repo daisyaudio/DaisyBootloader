@@ -42,13 +42,6 @@ class Bootloader
       ERR
     };
 
-    enum AwaitState
-    {
-      WAITING = 0,
-      READY,
-      ERROR,
-    };
-
     enum State
     {
       CHECK_SD = 0,
@@ -68,36 +61,32 @@ class Bootloader
      */
     Result Init(DaisySeed& seed);
 
-    /** Initializes the DFU drivers. Should be called after `Init()` 
-     * 
-     *  \param seed Pointer to initialized seed hardware class
+    /** Handles audio and interface related processes. Currently
+     *  only updates the LED and button states, but may include 
+     *  audio-based firmware updating in the future.
      */
-    Result InitDFU();
+    void AudioProcess(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size);
 
-    Result DeInit();
-
-    /** Waits for the appropriate condition, then
-     *  loads the target application and jumps to it.
-     *  If no program is present, a DFU event is awaited.
-     *  Attempts a jump immediately upon DFU completion.
+    /** Handles the main bootloader state machine, and jumps to
+     *  the target application if the conditions are right.
      */
-    AwaitState AwaitDFU();
-
-    void AudioProcess();
     void LoopProcess();
+
+    /** Triggers an error sequence on the user LED
+     *  \param error_code the number of times the LED will blink in sequence
+     */
+    void TriggerError(uint8_t error_code);
 
     Bootloader(const Bootloader& other) = default;
     Bootloader& operator=(const Bootloader& other) = default;
 
-    void LoadProgram();
-
-    void ManageLed();
-    void TriggerError(uint8_t error_code);
-
-    bool GetDFUInitiated() { return dfu_initialized_ && dfu.GetDfuInitiated(); }
-    
-
   private:
+
+    Result DeInit();
+
+    Result InitDFU();
+    void LoadProgramAndJump();
+    void ManageLed();
 
     uint32_t FillTargetMemory();
     void ErrorLed();
@@ -138,6 +127,7 @@ class Bootloader
     FatfsMount mounted_media_;
     FIL FatfsFile_;
 
+    static constexpr char* BOOTLOADER_LOG_NAME = "daisy_boot_log.txt";
     static constexpr uint32_t PAGE_SIZE = 65536;
     static constexpr uint32_t FILE_BUFF_LEN = 1024;
     uint8_t file_data_[FILE_BUFF_LEN];

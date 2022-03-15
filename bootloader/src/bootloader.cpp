@@ -3,7 +3,6 @@
 
 #include "bootloader.h"
 #include "daisy_seed.h"
-#include "fatloader.h"
 
 #include "usbd_def.h"
 #include "usbd_desc.h"
@@ -48,6 +47,7 @@ Bootloader::Result Bootloader::Init(DaisySeed& seed)
     boot_button_.Init(button, 1000, Switch::TYPE_MOMENTARY, Switch::POLARITY_NORMAL, Switch::PULL_NONE);
 
     mounted_media_ = FatfsMount::NONE;
+    state_ = State::CHECK_SD;
 
     return Result::OK;
 }
@@ -105,7 +105,7 @@ uint32_t Bootloader::FillTargetMemory()
     return INVALID_ADDRESS;
 }
 
-void Bootloader::LoadProgram()
+void Bootloader::LoadProgramAndJump()
 {
     // If the stack pointer isn't here, then either the
     // download failed or was invalid, or a program
@@ -220,7 +220,7 @@ void Bootloader::HappyLed()
     }
 }
 
-void Bootloader::AudioProcess()
+void Bootloader::AudioProcess(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size)
 {
     ManageLed();
 
@@ -250,7 +250,7 @@ void Bootloader::LoopProcess()
             }
             else if (res == FatfsResult::PRESENT)
             { 
-                LoadProgram();
+                LoadProgramAndJump();
                 // If we got here without restarting, the loading encountered an error
                 TriggerError(4);
                 state_ = next_state;
@@ -274,8 +274,8 @@ void Bootloader::LoopProcess()
             }
             else if (res == FatfsResult::PRESENT)
             {
-                LoadProgram();
-                // If we got here without restarting, the loading encountered an error
+                LoadProgramAndJump();
+
                 TriggerError(6);
                 state_ = next_state;
             }
@@ -305,8 +305,8 @@ void Bootloader::LoopProcess()
 
                 if (load_program)
                 {
-                    LoadProgram();
-                    
+                    LoadProgramAndJump();
+
                     TriggerError(7);
                     state_ = State::RESET_DFU;
                 }
