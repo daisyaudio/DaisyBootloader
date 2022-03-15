@@ -11,7 +11,7 @@ namespace daisy
 */
 
 /**
-    @author Gabriel Ball
+    @author Corvus Prudens
     @date 14 July, 2021
 
     @brief Presents a DFU device and endpoints to the USB host,
