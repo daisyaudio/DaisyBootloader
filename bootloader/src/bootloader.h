@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "daisy_seed.h"
 #include "dfu.h"
+#include "fatfs.h"
 
 namespace daisy
 {
@@ -37,31 +38,41 @@ class Bootloader
   public:
     enum Result
     {
-        OK = 0,
-        ERR
+      OK = 0,
+      ERR
     };
 
-    /** Configuration structure for interfacing with DFU Driver */
-    struct Config
+    enum AwaitState
     {
-
+      WAITING = 0,
+      READY,
+      ERROR,
     };
 
-    /** Describes the class state. 
-     */
-    enum State {
-      WAITING_ON_TIMEOUT = 0,
-      WAITING_ON_DFU
+    enum State
+    {
+      CHECK_SD = 0,
+      CHECK_USB,
+      DEINIT_FATFS,
+      INIT_DFU,
+      AWAIT_DFU,
+      RESET_DFU,
     };
 
     Bootloader() {}
     ~Bootloader() {}
 
-    /** Initializes the USB drivers and starts timeout.
+    /** Initializes the Bootloader manager
      * 
      *  \param seed Pointer to initialized seed hardware class
      */
     Result Init(DaisySeed& seed);
+
+    /** Initializes the DFU drivers. Should be called after `Init()` 
+     * 
+     *  \param seed Pointer to initialized seed hardware class
+     */
+    Result InitDFU();
 
     Result DeInit();
 
@@ -70,41 +81,90 @@ class Bootloader
      *  If no program is present, a DFU event is awaited.
      *  Attempts a jump immediately upon DFU completion.
      */
-    uint8_t AwaitDFU();
+    AwaitState AwaitDFU();
 
-    /** Retrieves the current state.
-     * 
-     */
-    State  GetState() { return state_; }
+    void AudioProcess();
+    void LoopProcess();
 
     Bootloader(const Bootloader& other) = default;
     Bootloader& operator=(const Bootloader& other) = default;
 
     void LoadProgram();
 
-    void SineLed();
-    void TriggerSos();
+    void ManageLed();
+    void TriggerError(uint8_t error_code);
+
+    bool GetDFUInitiated() { return dfu_initialized_ && dfu.GetDfuInitiated(); }
+    
 
   private:
 
     uint32_t FillTargetMemory();
-    void SosLed();
+    void ErrorLed();
+    void HappyLed();
+
+    enum FatfsResult
+    {
+      ABSENT,
+      PRESENT,
+      ALREADY_LOADED,
+      QUERYING,
+      ERR,
+    };
+
+    // FatFS operations
+    void UpdateLog(bool success, const char* attempted_file, uint32_t address, const char* message);
+    FatfsResult EnsureValidBinary(size_t file_size, System::MemoryRegion* mem);
+    FatfsResult LoadFAT(FILINFO* info);
+    FatfsResult SearchBin();
+    FatfsResult TryLoadingSD();
+    FatfsResult TryLoadingUSB();
+    void DeinitFatfs();
+
+    enum FatfsMount
+    {
+      NONE = 0,
+      SD,
+      USB,
+    };
+
+    const char*  FatFS_Path_;
+    FATFS* FatFS_Obj_;
+
+    SdmmcHandler sd_;
+    FatFSInterface fsi_;
+    USBHostHandle msd_;
+
+    FatfsMount mounted_media_;
+    FIL FatfsFile_;
+
+    static constexpr uint32_t PAGE_SIZE = 65536;
+    static constexpr uint32_t FILE_BUFF_LEN = 1024;
+    uint8_t file_data_[FILE_BUFF_LEN];
+
+    static constexpr uint32_t HAPPY_BLINKS = 10;
+    static constexpr uint32_t HAPPY_PERIOD_MS = 50;
+    static constexpr uint32_t ERROR_PERIOD_MS = 600;
 
     DaisySeed* hw_;
 
     DFUHandle dfu;
 
-    // Switch boot_button_; // handled by the dfu class at the moment
-    bool dfu_initialized_;
-
-    static constexpr uint32_t timeout_ = 5000; // 5 seconds
-    uint32_t timeout_start_;
     State state_;
 
-    bool do_sos_;
-    bool sos_led_;
-    uint32_t sos_tick_;
-    uint32_t sos_step_;
+    Switch boot_button_; 
+    bool dfu_initialized_;
+
+    bool do_error_;
+    bool error_led_;
+    uint32_t error_tick_;
+    uint32_t error_step_;
+    uint8_t error_code_;
+
+    bool do_happy_;
+    bool happy_led_;
+    uint32_t happy_tick_;
+    uint32_t happy_step_;
 
     static constexpr uint32_t sine_fid_ = 10;
     static constexpr uint32_t sine_hz_ = 1.f;

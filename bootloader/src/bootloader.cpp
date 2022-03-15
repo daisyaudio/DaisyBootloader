@@ -26,13 +26,7 @@ Bootloader::Result Bootloader::Init(DaisySeed& seed)
     hw_ = &seed;
 
     pwm_tick_ = System::GetNow();
-    angle_ = 0;
-
-    dfu_initialized_ = true;
-    dfu.Init(hw_);
-
-    // 200 ms seems to make this work (kinda scuffed!!)
-    hw_->DelayMs(200);
+    angle_ = -M_PI / 4; // LED will start at 0 like this
 
     // Zero fill the first few addresses to avoid reinit bugs
     for (size_t i = 0; i < 32; i++)
@@ -40,15 +34,35 @@ Bootloader::Result Bootloader::Init(DaisySeed& seed)
         sram_program[i] = 0;
     }
 
-    do_sos_ = false;
+    do_error_ = false;
+    error_led_ = false;
+    error_step_ = 0;
+    error_tick_ = 0;
+
+    do_happy_ = false;
+    happy_led_ = false;
+    happy_step_ = 0;
+    happy_tick_ = 0;
+
+    dsy_gpio_pin button{dsy_gpio_port::DSY_GPIOG, 3};
+    boot_button_.Init(button, 1000, Switch::TYPE_MOMENTARY, Switch::POLARITY_NORMAL, Switch::PULL_NONE);
+
+    mounted_media_ = FatfsMount::NONE;
 
     return Result::OK;
+}
+
+Bootloader::Result Bootloader::InitDFU()
+{
+    dfu_initialized_ = true;
+    return (Result) dfu.Init(hw_);
 }
 
 Bootloader::Result Bootloader::DeInit()
 {
     dfu.DeInit();
     // Deinit_Fatfs();
+    // hw_->StopAudio();
     hw_->DeInit();
     return Result::OK;
 }
@@ -83,7 +97,7 @@ uint32_t Bootloader::FillTargetMemory()
             // If we got here, then the stack address is valid, but the 
             // entry point is not, meaning the user should know their
             // build isn't going to work
-            TriggerSos();
+            TriggerError(1);
             return INVALID_ADDRESS;
         }
     }
@@ -106,7 +120,7 @@ void Bootloader::LoadProgram()
             // this means the DFU transaction occurred, but we downloaded
             // bad data. This requires a restart to reset the DFU state machine
             // TODO -- manage proper restart here
-            TriggerSos();
+            TriggerError(2);
             return;
         }
         return;
@@ -117,7 +131,6 @@ void Bootloader::LoadProgram()
     if (program_start == INVALID_ADDRESS)
         return;
 
-    hw_->SetLed(false);
     DeInit();
     
     // disable interupts NOTE -- These two seem to cause
@@ -125,6 +138,8 @@ void Bootloader::LoadProgram()
     // __set_PRIMASK(1);
     // __disable_irq();
     RCC->CIER = 0x00000000;
+
+    hw_->SetLed(false);
     
     typedef void _Noreturn (*EntryPoint)(void);
 
@@ -135,28 +150,19 @@ void Bootloader::LoadProgram()
     application();
 }
 
-uint8_t Bootloader::AwaitDFU()
+void Bootloader::ManageLed()
 {
-    if (!dfu_initialized_)
+    if (do_happy_)
     {
-        // dfu_initialized_ = true;
-        // dfu.Init(hw_);
+        HappyLed();
     }
-    if (dfu.PollJump(do_sos_))
+    else if (do_error_)
     {
-        LoadProgram();
-        // If we got here without jumping, we encountered an error
-        return 1;
+        ErrorLed();
     }
-    SineLed();
-    return 0;
-}
-
-void Bootloader::SineLed()
-{
-    if (do_sos_)
+    else if (dfu_initialized_ && dfu.GetDfuInitiated())
     {
-        SosLed();
+        hw_->SetLed(true);
     }
     else
     {
@@ -171,41 +177,436 @@ void Bootloader::SineLed()
     }
 }
 
-void Bootloader::TriggerSos()
+void Bootloader::TriggerError(uint8_t error_code)
 {
-    do_sos_ = true;
-    sos_led_ = true;
-    sos_step_ = 0;
-    sos_tick_ = System::GetNow();
-    hw_->SetLed(sos_led_);
+    do_error_ = true;
+    error_led_ = false;
+    error_step_ = 0;
+    error_tick_ = System::GetNow();
+    hw_->SetLed(error_led_);
+    error_code_ = error_code;
 }
 
-void Bootloader::SosLed()
+void Bootloader::ErrorLed()
 {
-    // If we get here, the program should block until given a manual reset
-    const uint8_t delays[] = {
-        1, 1,
-        1, 1,
-        1, 2,
-        3, 1,
-        3, 1,
-        3, 2,
-        1, 1,
-        1, 1,
-        1, 5,
-    };
-    
     uint32_t now = System::GetNow();
-    if ((now - sos_tick_) / 80 >= delays[sos_step_])
+    if (now - error_tick_ >= ERROR_PERIOD_MS)
     {
-        sos_step_++;
-        sos_tick_ = now;
-        sos_led_ = !sos_led_;
-        hw_->SetLed(sos_led_);
-        if (sos_step_ >= sizeof(delays))
+        error_step_++;
+        error_tick_ = now;
+        error_led_ = !error_led_;
+        hw_->SetLed(error_led_);
+        if (error_step_ >= error_code_ * 2 + 1)
         {
-            do_sos_ = false;
+            do_error_ = false;
             dfu.ResetPoll();
         }
     }
+}
+
+void Bootloader::HappyLed()
+{
+    uint32_t now = System::GetNow();
+    if ((now - happy_tick_) >= HAPPY_PERIOD_MS)
+    {
+        happy_step_++;
+        happy_tick_ = now;
+        happy_led_ = !happy_led_;
+        hw_->SetLed(happy_led_);
+        if (happy_step_ > HAPPY_BLINKS)
+        {
+            do_happy_ = false;
+        }
+    }
+}
+
+void Bootloader::AudioProcess()
+{
+    ManageLed();
+
+    boot_button_.Debounce();
+
+    if (boot_button_.Pressed())
+    {
+        do_happy_ = true;
+    }
+}
+
+void Bootloader::LoopProcess()
+{
+    switch (state_)
+    {
+        case State::CHECK_SD:
+        {
+            FatfsResult res = TryLoadingSD();
+            const State next_state = State::CHECK_USB;
+
+            if (res == FatfsResult::ERR)
+            {
+                // Either there was a .bin file with an invalid executable or
+                // a drive was present that failed to mount / open
+                TriggerError(3);
+                state_ = next_state;
+            }
+            else if (res == FatfsResult::PRESENT)
+            { 
+                LoadProgram();
+                // If we got here without restarting, the loading encountered an error
+                TriggerError(4);
+                state_ = next_state;
+            }
+            else if (res == FatfsResult::ALREADY_LOADED || res == FatfsResult::ABSENT)
+            {
+                state_ = next_state;
+            }
+        }
+        break;
+
+        case State::CHECK_USB:
+        {
+            FatfsResult res = TryLoadingUSB();
+            const State next_state = State::DEINIT_FATFS;
+
+            if (res == FatfsResult::ERR)
+            {
+                TriggerError(5);
+                state_ = next_state;
+            }
+            else if (res == FatfsResult::PRESENT)
+            {
+                LoadProgram();
+                // If we got here without restarting, the loading encountered an error
+                TriggerError(6);
+                state_ = next_state;
+            }
+            else if (res == FatfsResult::ALREADY_LOADED || res == FatfsResult::ABSENT)
+            {
+                state_ = next_state;
+            }
+        }
+        break;
+
+        case State::DEINIT_FATFS:
+        {
+            DeinitFatfs();
+            // Fallthrough
+        }
+        case State::INIT_DFU:
+        {
+            InitDFU();
+            // Fallthrough
+        }
+        default:
+        case State::AWAIT_DFU:
+        {
+            if (dfu_initialized_)
+            {
+                bool load_program = dfu.PollJump(boot_button_.Pressed(), do_error_);
+
+                if (load_program)
+                {
+                    LoadProgram();
+                    
+                    TriggerError(7);
+                    state_ = State::RESET_DFU;
+                }
+            }
+        }
+        break;
+
+        case State::RESET_DFU:
+        {
+            dfu.DeInit();
+            state_ = State::INIT_DFU;
+        }
+        break;
+    }
+}
+
+///////////////////////////////////////////////////
+// FatFS
+///////////////////////////////////////////////////
+
+void Bootloader::UpdateLog(bool success, const char* attempted_file, uint32_t address, const char* message)
+{
+  address += QSPI_INITIAL;
+  // create / update the log
+  size_t log_number = 1;
+  if (f_open(&FatfsFile_, BOOTLOADER_LOG_NAME, FA_READ) == FR_OK)
+	{
+		// The file exists, so we need to count how many entries it has.
+    // Newlines will be our proxy for this.
+    UINT data_read;
+    do 
+    {
+      f_read(&FatfsFile_, file_data_, FILE_BUFF_LEN, &data_read);
+      for (size_t i = 0; i < data_read; i++)
+        if (file_data_[i] == '\n')
+          log_number++;
+    }
+    while (data_read == FILE_BUFF_LEN);
+
+    f_close(&FatfsFile_);
+	}
+
+  if (f_open(&FatfsFile_, BOOTLOADER_LOG_NAME, FA_WRITE | FA_OPEN_APPEND) == FR_OK)
+  {
+    UINT data_to_write;
+    UINT data_written;
+    char write_buffer[256];
+
+    if (success)
+    {
+      data_to_write = sprintf(write_buffer, 
+        "%d. Successfully flashed file \"%s\" to address 0x%08lX\n", log_number, attempted_file, address);
+    }
+    else
+    {
+      data_to_write = sprintf(write_buffer, 
+        "%d. Encountered error when attempting to flash \"%s\" to address 0x%08lX: %s\n", log_number, attempted_file, address, message);
+    }
+
+    f_write(&FatfsFile_, write_buffer, data_to_write, &data_written);
+    f_close(&FatfsFile_);
+  }
+}
+
+Bootloader::FatfsResult Bootloader::EnsureValidBinary(size_t file_size, System::MemoryRegion* mem)
+{
+  // right now, we're just expecting the raw binary
+	uint32_t stack_ptr;
+  uint32_t entry_point;
+  UINT read;
+  f_read(&FatfsFile_, &stack_ptr, sizeof(uint32_t), &read);
+  f_read(&FatfsFile_, &entry_point, sizeof(uint32_t), &read);
+
+  // The -1 places the stack_ptr within the actual memory space
+  auto stack_location = System::GetMemoryRegion(stack_ptr - 1);
+  if (stack_location == System::QSPI || stack_location == System::INTERNAL_FLASH || stack_location == System::INVALID_ADDRESS)
+  {
+    return FatfsResult::ERR; // no need to rewind if the file isn't valid
+  }
+
+  // verifying that a valid memory space is used
+  *mem = System::GetMemoryRegion(entry_point);
+
+  FatfsResult valid = FatfsResult::PRESENT;
+  if (*mem == System::INVALID_ADDRESS || *mem == System::INTERNAL_FLASH)
+    valid = FatfsResult::ERR;
+
+  // Verifying that the sizes match up
+  switch (*mem)
+  {
+    case System::SRAM_D1:
+      // if (file_size > System::kSramEnd - System::kSramStart)
+      //   valid = false;
+      break;
+    case System::QSPI:
+      // if (file_size > System::kQspiEnd - System::kQspiStart)
+      //   valid = false;
+      break;
+    default:
+      valid = FatfsResult::ERR;
+      break;
+  }
+
+  f_rewind(&FatfsFile_);
+
+  // Performing a binary compare
+  bool identical = true;
+  UINT data_read;
+  uint32_t data_written = 0;
+  uint8_t* qspi_ptr = (uint8_t*) (System::kQspiBootloaderOffset + QSPI_INITIAL);
+  do 
+  {
+    f_read(&FatfsFile_, file_data_, FILE_BUFF_LEN, &data_read);
+
+    for (size_t i = 0; i < data_read; i++)
+    {
+      if (file_data_[i] != qspi_ptr[data_written + i])
+      {
+        identical = false;
+        break;
+      }
+    }
+
+    if (!identical)
+      break;
+
+    data_written += data_read;
+  }
+  while (data_read == FILE_BUFF_LEN);
+
+  f_rewind(&FatfsFile_);
+
+  if (identical)
+    valid = FatfsResult::ALREADY_LOADED; 
+
+  return valid;
+}
+
+Bootloader::FatfsResult Bootloader::LoadFAT(FILINFO* info)
+{
+  size_t file_size = info->fsize;
+
+	if (f_open(&FatfsFile_, info->fname, FA_OPEN_EXISTING | FA_READ) != FR_OK)
+	{
+    UpdateLog(false, info->fname, System::kQspiBootloaderOffset, "unable to open file");
+		return FatfsResult::ERR;
+	}
+
+  System::MemoryRegion mem;
+
+  FatfsResult binary_check = EnsureValidBinary(file_size, &mem);
+
+  if (binary_check == FatfsResult::ALREADY_LOADED)
+  {
+    // No need to log this case (?)
+    return ALREADY_LOADED;
+  }
+    
+  if (binary_check == FatfsResult::PRESENT)
+  {
+    // Write file data to QSPI
+    UINT data_read;
+    uint32_t data_written = 0;
+
+    do 
+    {
+
+      if (data_written % PAGE_SIZE == 0)
+      {
+        hw_->qspi.Erase(System::kQspiBootloaderOffset + data_written, System::kQspiBootloaderOffset + data_written + PAGE_SIZE);
+      }
+      f_read(&FatfsFile_, file_data_, FILE_BUFF_LEN, &data_read);
+
+      // // Ensuring the memory isn't overrun
+      // switch (mem) 
+      // {
+      //   case System::AXI_SRAM:
+      //     if (data_written + data_read >= System::kSramEnd - System::kSramStart)
+      //       return Result::ERR;
+      //     break;
+      //   case System::QSPI:
+      //     if (data_written + data_read >= System::kQspiEnd - System::kQspiStart)
+      //       return Result::ERR;
+      //     break;
+      //   default:
+      //     return Result::ERR;
+      // }
+      
+      hw_->qspi.Write(System::kQspiBootloaderOffset + data_written, data_read, file_data_);
+      data_written += data_read;
+    }
+    while (data_read == FILE_BUFF_LEN);
+
+    UpdateLog(true, info->fname, System::kQspiBootloaderOffset, "");
+
+    if (mounted_media_ == FatfsMount::USB)
+    {
+      msd_.Deinit();
+    }
+
+    return FatfsResult::PRESENT;
+    
+  }
+  else
+  {
+    UpdateLog(false, info->fname, System::kQspiBootloaderOffset, "file does not contain executable code");
+    return FatfsResult::ERR;
+  }
+  
+  return FatfsResult::PRESENT;
+}
+
+Bootloader::FatfsResult Bootloader::SearchBin()
+{
+    // Mount Media
+	if (f_mount(FatFS_Obj_, FatFS_Path_, 1) == FR_OK)
+	{
+		DIR dir;
+		FILINFO info;
+		FRESULT result = FR_OK;
+
+		if(f_opendir(&dir, FatFS_Path_) != FR_OK)
+    {
+      return FatfsResult::ERR;
+    }
+    do
+    {
+      result = f_readdir(&dir, &info);
+      // Exit if bad read or NULL fname
+      if(result != FR_OK || info.fname[0] == 0)
+        break;
+      // Skip if its a directory or a hidden file.
+      if(info.fattrib & (AM_HID | AM_DIR))
+        continue;
+
+      if(strstr(info.fname, ".bin") || strstr(info.fname, ".BIN"))
+      {
+        return LoadFAT(&info);
+      }
+    } while(result == FR_OK);
+
+    // Not sure if this needs to be closed
+    f_closedir(&dir);
+	}
+
+	return FatfsResult::ABSENT;
+}
+
+void Bootloader::DeinitFatfs()
+{
+    fsi_.DeInit();
+    if (mounted_media_ == FatfsMount::USB)
+    {
+        msd_.Deinit();
+    }
+}
+
+Bootloader::FatfsResult Bootloader::TryLoadingSD()
+{
+    if (mounted_media_ != FatfsMount::SD)
+    {
+        fsi_.DeInit();
+
+        // Init SD Card
+        SdmmcHandler::Config sd_cfg;
+        sd_cfg.Defaults();
+        sd_.Init(sd_cfg);
+
+        fsi_.Init(FatFSInterface::Config::MEDIA_SD);
+
+        FatFS_Path_ = fsi_.GetSDPath();
+        FatFS_Obj_ = &fsi_.GetSDFileSystem();
+
+        mounted_media_ = FatfsMount::SD;
+    }
+
+    return SearchBin();
+}
+
+Bootloader::FatfsResult Bootloader::TryLoadingUSB()
+{
+    if (mounted_media_ != FatfsMount::USB)
+    {
+      fsi_.DeInit();
+      
+      USBHostHandle::Config config;
+      msd_.Init(config);
+
+      fsi_.Init(FatFSInterface::Config::MEDIA_USB);
+
+      FatFS_Path_ = fsi_.GetUSBPath();
+      FatFS_Obj_ = &fsi_.GetUSBFileSystem();
+
+      mounted_media_ = FatfsMount::USB;
+    }
+    msd_.Process();
+    if (!msd_.GetReady())
+    {
+      return FatfsResult::QUERYING;
+    }
+
+    return SearchBin();
 }
