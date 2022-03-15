@@ -287,15 +287,13 @@ void Bootloader::LoopProcess()
         break;
 
         case State::DEINIT_FATFS:
-        {
-            DeinitFatfs();
-            // Fallthrough
-        }
+          DeinitFatfs();
+          // Fallthrough
         case State::INIT_DFU:
-        {
-            InitDFU();
-            // Fallthrough
-        }
+          InitDFU();
+          state_ = State::AWAIT_DFU;
+          break;
+
         default:
         case State::AWAIT_DFU:
         {
@@ -602,8 +600,14 @@ Bootloader::FatfsResult Bootloader::TryLoadingUSB()
 
       mounted_media_ = FatfsMount::USB;
     }
+
     msd_.Process();
-    if (!msd_.GetReady())
+
+    if (!msd_.GetPresent())
+    {
+      return FatfsResult::ABSENT;
+    }
+    else if (!msd_.GetReady())
     {
       return FatfsResult::QUERYING;
     }
