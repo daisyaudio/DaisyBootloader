@@ -81,7 +81,7 @@ class DFUHandle
     DaisySeed *hw_;
     Impl *pimpl_;
 
-    static constexpr uint32_t timeout_ = 1750; // 1.75 seconds
+    static constexpr uint32_t timeout_ = 500; // 0.5 seconds
     uint32_t timeout_start_;
     State state_;
 
