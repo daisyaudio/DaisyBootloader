@@ -98,7 +98,7 @@ class Bootloader
       PRESENT,
       ALREADY_LOADED,
       QUERYING,
-      ERR,
+      ERROR,
     };
 
     // FatFS operations
@@ -127,7 +127,7 @@ class Bootloader
     FatfsMount mounted_media_;
     FIL FatfsFile_;
 
-    static constexpr char* BOOTLOADER_LOG_NAME = "daisy_boot_log.txt";
+    static constexpr const char* BOOTLOADER_LOG_NAME = "daisy_boot_log.txt";
     static constexpr uint32_t PAGE_SIZE = 65536;
     static constexpr uint32_t FILE_BUFF_LEN = 1024;
     uint8_t file_data_[FILE_BUFF_LEN];

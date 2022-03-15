@@ -1,5 +1,4 @@
 #include "bootloader.h"
-#include "fatloader.h"
 #include "daisy_seed.h"
 
 using namespace daisy;

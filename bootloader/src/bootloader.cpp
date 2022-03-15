@@ -196,7 +196,7 @@ void Bootloader::ErrorLed()
         error_tick_ = now;
         error_led_ = !error_led_;
         hw_->SetLed(error_led_);
-        if (error_step_ >= error_code_ * 2 + 1)
+        if (error_step_ >= (uint32_t) (error_code_ * 2) + 1)
         {
             do_error_ = false;
             dfu.ResetPoll();
@@ -241,7 +241,7 @@ void Bootloader::LoopProcess()
             FatfsResult res = TryLoadingSD();
             const State next_state = State::CHECK_USB;
 
-            if (res == FatfsResult::ERR)
+            if (res == FatfsResult::ERROR)
             {
                 // Either there was a .bin file with an invalid executable or
                 // a drive was present that failed to mount / open
@@ -267,7 +267,7 @@ void Bootloader::LoopProcess()
             FatfsResult res = TryLoadingUSB();
             const State next_state = State::DEINIT_FATFS;
 
-            if (res == FatfsResult::ERR)
+            if (res == FatfsResult::ERROR)
             {
                 TriggerError(5);
                 state_ = next_state;
@@ -384,7 +384,7 @@ Bootloader::FatfsResult Bootloader::EnsureValidBinary(size_t file_size, System::
   auto stack_location = System::GetMemoryRegion(stack_ptr - 1);
   if (stack_location == System::QSPI || stack_location == System::INTERNAL_FLASH || stack_location == System::INVALID_ADDRESS)
   {
-    return FatfsResult::ERR; // no need to rewind if the file isn't valid
+    return FatfsResult::ERROR; // no need to rewind if the file isn't valid
   }
 
   // verifying that a valid memory space is used
@@ -392,7 +392,7 @@ Bootloader::FatfsResult Bootloader::EnsureValidBinary(size_t file_size, System::
 
   FatfsResult valid = FatfsResult::PRESENT;
   if (*mem == System::INVALID_ADDRESS || *mem == System::INTERNAL_FLASH)
-    valid = FatfsResult::ERR;
+    valid = FatfsResult::ERROR;
 
   // Verifying that the sizes match up
   switch (*mem)
@@ -406,7 +406,7 @@ Bootloader::FatfsResult Bootloader::EnsureValidBinary(size_t file_size, System::
       //   valid = false;
       break;
     default:
-      valid = FatfsResult::ERR;
+      valid = FatfsResult::ERROR;
       break;
   }
 
@@ -452,7 +452,7 @@ Bootloader::FatfsResult Bootloader::LoadFAT(FILINFO* info)
 	if (f_open(&FatfsFile_, info->fname, FA_OPEN_EXISTING | FA_READ) != FR_OK)
 	{
     UpdateLog(false, info->fname, System::kQspiBootloaderOffset, "unable to open file");
-		return FatfsResult::ERR;
+		return FatfsResult::ERROR;
 	}
 
   System::MemoryRegion mem;
@@ -513,7 +513,7 @@ Bootloader::FatfsResult Bootloader::LoadFAT(FILINFO* info)
   else
   {
     UpdateLog(false, info->fname, System::kQspiBootloaderOffset, "file does not contain executable code");
-    return FatfsResult::ERR;
+    return FatfsResult::ERROR;
   }
   
   return FatfsResult::PRESENT;
@@ -530,7 +530,7 @@ Bootloader::FatfsResult Bootloader::SearchBin()
 
 		if(f_opendir(&dir, FatFS_Path_) != FR_OK)
     {
-      return FatfsResult::ERR;
+      return FatfsResult::ERROR;
     }
     do
     {
