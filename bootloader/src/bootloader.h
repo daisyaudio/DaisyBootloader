@@ -24,7 +24,7 @@ namespace daisy
 #define DSY_ITCMRAM_EXEC __attribute__((section( ".itcmram_exec")))
 
 /** 
-   @author Gabriel Ball
+   @author Corvus Prudens
    @date 14 July, 2021
 
    @brief Presents a DFU device and endpoints to the USB host,
