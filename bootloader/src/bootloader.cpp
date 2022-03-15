@@ -63,7 +63,8 @@ Bootloader::Result Bootloader::InitDFU()
 
 Bootloader::Result Bootloader::DeInit()
 {
-    dfu.DeInit();
+    if (dfu_initialized_)
+      dfu.DeInit();
     // Deinit_Fatfs();
     // hw_->StopAudio();
     hw_->DeInit();
