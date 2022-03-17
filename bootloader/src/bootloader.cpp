@@ -109,7 +109,7 @@ uint32_t Bootloader::FillTargetMemory()
   return INVALID_ADDRESS;
 }
 
-void Bootloader::LoadProgramAndJump()
+void Bootloader::LoadProgramAndJump(uint8_t error_code)
 {
   // If the stack pointer isn't here, then either the
   // download failed or was invalid, or a program
@@ -119,22 +119,18 @@ void Bootloader::LoadProgramAndJump()
   auto mem = System::GetMemoryRegion((*stack_ptr) - 1);
   if (mem == System::QSPI || mem == System::INTERNAL_FLASH || mem == System::INVALID_ADDRESS)
   {
-    if (dfu.GetDfuComplete())
-    {
-      // this means the DFU transaction occurred, but we downloaded
-      // bad data. This requires a restart to reset the DFU state machine
-      // TODO -- manage proper restart here
-      TriggerError(2);
-      return;
-    }
+    TriggerError(error_code);
     return;
   }
 
   uint32_t program_start = FillTargetMemory();
 
   if (program_start == INVALID_ADDRESS)
+  {
+    TriggerError(error_code);
     return;
-
+  }
+    
   DeInit();
 
   // disable interupts NOTE -- These two seem to cause
@@ -256,9 +252,8 @@ void Bootloader::LoopProcess()
     else if (res == FatfsResult::PRESENT)
     {
       DeinitFatfs();
-      LoadProgramAndJump();
+      LoadProgramAndJump(4);
       // If we got here without restarting, the loading encountered an error
-      TriggerError(4);
       state_ = next_state;
     }
     else if (res == FatfsResult::ALREADY_LOADED || res == FatfsResult::ABSENT)
@@ -281,9 +276,8 @@ void Bootloader::LoopProcess()
     else if (res == FatfsResult::PRESENT)
     {
       DeinitFatfs();
-      LoadProgramAndJump();
+      LoadProgramAndJump(6);
 
-      TriggerError(6);
       state_ = next_state;
     }
     else if (res == FatfsResult::ALREADY_LOADED || res == FatfsResult::ABSENT)
@@ -314,9 +308,8 @@ void Bootloader::LoopProcess()
 
       if (load_program)
       {
-        LoadProgramAndJump();
+        LoadProgramAndJump(7);
 
-        TriggerError(7);
         state_ = State::RESET_DFU;
       }
     }

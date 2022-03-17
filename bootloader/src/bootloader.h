@@ -84,7 +84,7 @@ class Bootloader
     Result DeInit();
 
     Result InitDFU();
-    void LoadProgramAndJump();
+    void LoadProgramAndJump(uint8_t error_code);
     void ManageLed();
 
     uint32_t FillTargetMemory();
