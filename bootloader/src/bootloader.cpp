@@ -334,39 +334,40 @@ void Bootloader::UpdateLog(bool success, const char *attempted_file, uint32_t ad
   address += QSPI_INITIAL;
   // create / update the log
   size_t log_number = 1;
-  if (f_open(&FatfsFile_, "daisy_boot_log.txt", FA_READ) == FR_OK)
+  if (f_open(&FatfsFile_, BOOTLOADER_LOG_NAME, FA_READ) == FR_OK)
   {
     // The file exists, so we need to count how many entries it has.
     // Newlines will be our proxy for this.
     UINT data_read;
     do
     {
-      f_read(&FatfsFile_, sram_program, FILE_BUFF_LEN, &data_read);
+      f_read(&FatfsFile_, file_data_, FILE_BUFF_LEN, &data_read);
       for (size_t i = 0; i < data_read; i++)
-        if (sram_program[i] == '\n')
+        if (file_data_[i] == '\n')
           log_number++;
     } while (data_read == FILE_BUFF_LEN);
 
     f_close(&FatfsFile_);
   }
 
-  if (f_open(&FatfsFile_, "daisy_boot_log.txt", FA_WRITE | FA_OPEN_APPEND) == FR_OK)
+  if (f_open(&FatfsFile_, BOOTLOADER_LOG_NAME, FA_WRITE | FA_OPEN_APPEND) == FR_OK)
   {
     UINT data_to_write;
     UINT data_written;
+    char write_buffer[256];
 
     if (success)
     {
-      data_to_write = sprintf((char*) sram_program,
+      data_to_write = sprintf(write_buffer,
                               "%d. Successfully flashed file \"%s\" to address 0x%08lX\n", log_number, attempted_file, address);
     }
     else
     {
-      data_to_write = sprintf((char*) sram_program,
+      data_to_write = sprintf(write_buffer,
                               "%d. Encountered error when attempting to flash \"%s\" to address 0x%08lX: %s\n", log_number, attempted_file, address, message);
     }
 
-    f_write(&FatfsFile_, sram_program, data_to_write, &data_written);
+    f_write(&FatfsFile_, write_buffer, data_to_write, &data_written);
     f_close(&FatfsFile_);
   }
 }
@@ -419,11 +420,11 @@ Bootloader::FatfsResult Bootloader::EnsureValidBinary(size_t file_size, System::
   uint8_t *qspi_ptr = (uint8_t *)(System::kQspiBootloaderOffset + QSPI_INITIAL);
   do
   {
-    f_read(&FatfsFile_, sram_program, FILE_BUFF_LEN, &data_read);
+    f_read(&FatfsFile_, file_data_, FILE_BUFF_LEN, &data_read);
 
     for (size_t i = 0; i < data_read; i++)
     {
-      if (sram_program[i] != qspi_ptr[data_written + i])
+      if (file_data_[i] != qspi_ptr[data_written + i])
       {
         identical = false;
         break;
@@ -450,7 +451,6 @@ Bootloader::FatfsResult Bootloader::LoadFAT(FILINFO *info)
 
   if (f_open(&FatfsFile_, info->fname, FA_OPEN_EXISTING | FA_READ) != FR_OK)
   {
-    f_close(&FatfsFile_);
     UpdateLog(false, info->fname, System::kQspiBootloaderOffset, "unable to open file");
     return FatfsResult::ERROR;
   }
@@ -481,7 +481,7 @@ Bootloader::FatfsResult Bootloader::LoadFAT(FILINFO *info)
       {
         hw_->qspi.Erase(System::kQspiBootloaderOffset + data_written, System::kQspiBootloaderOffset + data_written + PAGE_SIZE);
       }
-      f_read(&FatfsFile_, sram_program, FILE_BUFF_LEN, &data_read);
+      f_read(&FatfsFile_, file_data_, FILE_BUFF_LEN, &data_read);
 
       // // Ensuring the memory isn't overrun
       // switch (mem)
@@ -498,18 +498,21 @@ Bootloader::FatfsResult Bootloader::LoadFAT(FILINFO *info)
       //     return Result::ERR;
       // }
 
-      hw_->qspi.Write(System::kQspiBootloaderOffset + data_written, data_read, sram_program);
+      hw_->qspi.Write(System::kQspiBootloaderOffset + data_written, data_read, file_data_);
       data_written += data_read;
     } while (data_read == FILE_BUFF_LEN);
 
-    f_close(&FatfsFile_);
     UpdateLog(true, info->fname, System::kQspiBootloaderOffset, "");
+
+    if (mounted_media_ == FatfsMount::USB)
+    {
+      msd_.Deinit();
+    }
 
     return FatfsResult::PRESENT;
   }
   else
   {
-    f_close(&FatfsFile_);
     UpdateLog(false, info->fname, System::kQspiBootloaderOffset, "file does not contain executable code");
     return FatfsResult::ERROR;
   }
