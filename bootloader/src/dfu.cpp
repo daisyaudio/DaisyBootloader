@@ -87,20 +87,14 @@ DFUHandle::Result DFUHandle::Impl::Init(DaisySeed *seed)
 
 DFUHandle::Result DFUHandle::Impl::DeInit()
 {
-    __DSB();
-
     if (USBD_DeInit(&hUsbDeviceFS) != USBD_OK)
         return Result::ERR;
     HAL_PWREx_DisableUSBVoltageDetector();
-
-    __DSB();
 
     // TODO -- create mechanism to ensure the
     // deinit happens after USB disconnect so
     // the disconnect can happen without hanging
     System::Delay(100);
-
-    hw_->DeInit();
 
     return Result::OK;
 }

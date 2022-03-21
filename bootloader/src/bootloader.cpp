@@ -65,8 +65,8 @@ Bootloader::Result Bootloader::DeInit()
 {
   if (dfu_initialized_)
     dfu.DeInit();
-  // Deinit_Fatfs();
-  // hw_->StopAudio();
+
+  hw_->StopAudio();
   hw_->DeInit();
   return Result::OK;
 }
@@ -334,7 +334,7 @@ void Bootloader::UpdateLog(bool success, const char *attempted_file, uint32_t ad
   address += QSPI_INITIAL;
   // create / update the log
   size_t log_number = 1;
-  if (f_open(&FatfsFile_, "daisy_boot_log.txt", FA_READ) == FR_OK)
+  if (f_open(&FatfsFile_, "daisy_boot_log.txt", FA_READ | FA_OPEN_EXISTING) == FR_OK)
   {
     // The file exists, so we need to count how many entries it has.
     // Newlines will be our proxy for this.
@@ -542,11 +542,12 @@ Bootloader::FatfsResult Bootloader::SearchBin()
 
       if (strstr(info.fname, ".bin") || strstr(info.fname, ".BIN"))
       {
-        return LoadFAT(&info);
+        auto status = LoadFAT(&info);
+        f_closedir(&dir);
+        return status;
       }
     } while (result == FR_OK);
 
-    // Not sure if this needs to be closed
     f_closedir(&dir);
   }
 
