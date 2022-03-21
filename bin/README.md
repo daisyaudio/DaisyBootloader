@@ -1,5 +1,11 @@
 # Changelog
 
+## v5.1.0
+* Error LED gives blink sequence related to error instead of SOS
+* Improved LED and button responsiveness
+* Refactored code for clearer structure and improved extensiblity
+* Reverted PID
+
 ## v5.0.0
 * Added transaction logging for FatFS interactions
 * FatFS interactions will only overwrite QSPI if the program is different from the one stored
