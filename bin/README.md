@@ -3,7 +3,7 @@
 ## v5.1.0
 * Error LED gives blink sequence related to error instead of SOS
 * Improved LED and button responsiveness
-* Refactored code for clearer structure and improved extensiblity
+* Refactored code for clearer structure and improved extensibility
 * Reverted PID
 
 ## v5.0.0
