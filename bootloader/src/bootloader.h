@@ -44,7 +44,8 @@ class Bootloader
 
     enum State
     {
-      CHECK_SD = 0,
+      INITIAL_DELAY = 0,
+      CHECK_SD,
       CHECK_USB,
       DEINIT_FATFS,
       INIT_DFU,
@@ -84,6 +85,7 @@ class Bootloader
     Result DeInit();
 
     Result InitDFU();
+    Result DeinitDFU();
     void LoadProgramAndJump(uint8_t error_code);
     void ManageLed();
 
@@ -124,6 +126,10 @@ class Bootloader
     USBHostHandle msd_;
 
     FatfsMount mounted_media_;
+    bool sd_initialized_;
+    bool usb_initialized_;
+    bool sd_skip_;
+    bool usb_skip_;
     FIL FatfsFile_;
 
     static constexpr const char *BOOTLOADER_LOG_NAME = "daisy_boot_log.txt";

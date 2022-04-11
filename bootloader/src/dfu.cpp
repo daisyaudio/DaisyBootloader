@@ -89,7 +89,7 @@ DFUHandle::Result DFUHandle::Impl::DeInit()
 {
     if (USBD_DeInit(&hUsbDeviceFS) != USBD_OK)
         return Result::ERR;
-    HAL_PWREx_DisableUSBVoltageDetector();
+    // HAL_PWREx_DisableUSBVoltageDetector();
 
     // TODO -- create mechanism to ensure the
     // deinit happens after USB disconnect so
