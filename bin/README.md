@@ -1,5 +1,8 @@
 # Changelog
 
+## v5.3.0
+* Adjusts state machine to check SD and USB sources in a loop, meaning they're now hot-pluggable and should also be more reliable
+
 ## v5.1.0
 * Error LED gives blink sequence related to error instead of SOS
 * Improved LED and button responsiveness
