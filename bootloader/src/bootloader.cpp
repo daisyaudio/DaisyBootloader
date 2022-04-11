@@ -237,91 +237,92 @@ void Bootloader::LoopProcess()
 {
   switch (state_)
   {
-  case State::CHECK_SD:
-  {
-    FatfsResult res = TryLoadingSD();
-    const State next_state = State::CHECK_USB;
-
-    if (res == FatfsResult::ERROR)
+    case State::CHECK_SD:
     {
-      // Either there was a .bin file with an invalid executable or
-      // a drive was present that failed to mount / open
-      TriggerError(3);
-      state_ = next_state;
-    }
-    else if (res == FatfsResult::PRESENT)
-    {
-      DeinitFatfs();
-      LoadProgramAndJump(4);
-      // If we got here without restarting, the loading encountered an error
-      state_ = next_state;
-    }
-    else if (res == FatfsResult::ALREADY_LOADED || res == FatfsResult::ABSENT)
-    {
-      state_ = next_state;
-    }
-  }
-  break;
+      System::Delay(500);
+      FatfsResult res = TryLoadingSD();
+      const State next_state = State::CHECK_USB;
 
-  case State::CHECK_USB:
-  {
-    FatfsResult res = TryLoadingUSB();
-    const State next_state = State::DEINIT_FATFS;
-
-    if (res == FatfsResult::ERROR)
-    {
-      TriggerError(5);
-      state_ = next_state;
-    }
-    else if (res == FatfsResult::PRESENT)
-    {
-      DeinitFatfs();
-      LoadProgramAndJump(6);
-
-      state_ = next_state;
-    }
-    else if (res == FatfsResult::ALREADY_LOADED || res == FatfsResult::ABSENT)
-    {
-      state_ = next_state;
-    }
-  }
-  break;
-
-  case State::DEINIT_FATFS:
-    DeinitFatfs();
-    // Fallthrough
-  case State::INIT_DFU:
-    InitDFU();
-
-    // In the case where an error is encountered during download from media,
-    // this should be reset
-    downloading_binary_ = false;
-    state_ = State::AWAIT_DFU;
-    break;
-
-  default:
-  case State::AWAIT_DFU:
-  {
-    if (dfu_initialized_)
-    {
-      bool load_program = dfu.PollJump(boot_button_pressed_, do_error_);
-
-      if (load_program)
+      if (res == FatfsResult::ERROR)
       {
-        LoadProgramAndJump(7);
-
-        state_ = State::RESET_DFU;
+        // Either there was a .bin file with an invalid executable or
+        // a drive was present that failed to mount / open
+        TriggerError(3);
+        state_ = next_state;
+      }
+      else if (res == FatfsResult::PRESENT)
+      {
+        DeinitFatfs();
+        LoadProgramAndJump(4);
+        // If we got here without restarting, the loading encountered an error
+        state_ = next_state;
+      }
+      else if (res == FatfsResult::ALREADY_LOADED || res == FatfsResult::ABSENT)
+      {
+        state_ = next_state;
       }
     }
-  }
-  break;
+    break;
 
-  case State::RESET_DFU:
-  {
-    dfu.DeInit();
-    state_ = State::INIT_DFU;
-  }
-  break;
+    case State::CHECK_USB:
+    {
+      FatfsResult res = TryLoadingUSB();
+      const State next_state = State::DEINIT_FATFS;
+
+      if (res == FatfsResult::ERROR)
+      {
+        TriggerError(5);
+        state_ = next_state;
+      }
+      else if (res == FatfsResult::PRESENT)
+      {
+        DeinitFatfs();
+        LoadProgramAndJump(6);
+
+        state_ = next_state;
+      }
+      else if (res == FatfsResult::ALREADY_LOADED || res == FatfsResult::ABSENT)
+      {
+        state_ = next_state;
+      }
+    }
+    break;
+
+    case State::DEINIT_FATFS:
+      DeinitFatfs();
+      // Fallthrough
+    case State::INIT_DFU:
+      InitDFU();
+
+      // In the case where an error is encountered during download from media,
+      // this should be reset
+      downloading_binary_ = false;
+      state_ = State::AWAIT_DFU;
+      break;
+
+    default:
+    case State::AWAIT_DFU:
+    {
+      if (dfu_initialized_)
+      {
+        bool load_program = dfu.PollJump(boot_button_pressed_, do_error_);
+
+        if (load_program)
+        {
+          LoadProgramAndJump(7);
+
+          state_ = State::RESET_DFU;
+        }
+      }
+    }
+    break;
+
+    case State::RESET_DFU:
+    {
+      dfu.DeInit();
+      state_ = State::INIT_DFU;
+    }
+    break;
   }
 }
 
