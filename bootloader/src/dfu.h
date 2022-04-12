@@ -2,7 +2,7 @@
 #define DSY_DFU
 
 #include <cstdint>
-#include "daisy_seed.h"
+#include "per/qspi.h"
 
 namespace daisy
 {
@@ -34,41 +34,16 @@ class DFUHandle
     {
     };
 
-    /** Describes the class state.
-     */
-    enum State
-    {
-      WAITING_ON_TIMEOUT = 0,
-      WAITING_ON_DFU
-    };
+    /** Initializes the USB drivers. */
+    Result Init(QSPIHandle* qspi);
 
-    /** Initializes the USB drivers and starts timeout.
-     *
-     *  \param seed Pointer to initialized seed hardware class
-     */
-    Result Init(DaisySeed *seed);
-
-    /** Waits for the appropriate condition, then
-     *  loads the target application and jumps to it.
-     *  If no program is present, a DFU event is awaited.
-     *  Attempts a jump immediately upon DFU completion.
-     *
-     *  \returns True if the bootloader should jump
-     */
-    bool PollJump(bool extension_button, bool delay_timeout = false);
-
-    void ResetPoll() { timeout_start_ = System::GetNow(); }
-
-    /** Deinitializes DFU-related peripherals
-     *
-     */
+    /** Deinitializes DFU-related peripherals */
     Result DeInit();
 
-    /** Retrieves the current state.
-     *
-     */
-    State GetState() { return state_; }
+    /** Returns true if a DFU transaction has completed */
     bool GetDfuComplete();
+
+    /** Returns true if a DFU transaction has been initiated */
     bool GetDfuInitiated();
 
     DFUHandle() : pimpl_(nullptr) {}
@@ -78,12 +53,7 @@ class DFUHandle
     class Impl; /**< & */
 
   private:
-    DaisySeed *hw_;
     Impl *pimpl_;
-
-    static constexpr uint32_t timeout_ = 900; // 0.9 seconds
-    uint32_t timeout_start_;
-    State state_;
 
     static constexpr uint32_t sine_fid_ = 10;
     static constexpr uint32_t sine_hz_ = 1.f;

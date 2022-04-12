@@ -2,7 +2,6 @@
 #include <stm32h750xx.h>
 
 #include "dfu.h"
-#include "daisy_seed.h"
 
 #include "usbd_def.h"
 #include "usbd_desc.h"
@@ -27,7 +26,7 @@ public:
     Impl() {}
     ~Impl() {}
 
-    Result Init(DaisySeed *seed);
+    Result Init(QSPIHandle* qspi);
 
     Result MemoryInit();
     Result MemoryDeinit();
@@ -44,14 +43,14 @@ private:
     static constexpr uint32_t addr_offset_ = 0x90000000U;
     static constexpr uint32_t sector_size_ = 0x10000U;
 
+    QSPIHandle* qspi_;
     size_t data_written_;
-    DaisySeed *hw_;
 };
 
 // Global dfu handle
 DFUHandle::Impl dfu_impl;
 
-DFUHandle::Result DFUHandle::Impl::Init(DaisySeed *seed)
+DFUHandle::Result DFUHandle::Impl::Init(QSPIHandle* qspi)
 {
     uint8_t *clear_ptr = (uint8_t *)&hUsbDeviceFS;
     for (size_t i = 0; i < sizeof(USBD_HandleTypeDef); i++)
@@ -76,11 +75,11 @@ DFUHandle::Result DFUHandle::Impl::Init(DaisySeed *seed)
     }
     HAL_PWREx_EnableUSBVoltageDetector();
 
-    hw_ = seed;
-
     data_written_ = 0;
     dfu_complete = false;
     dfu_initiated = false;
+
+    qspi_ = qspi;
 
     return Result::OK;
 }
@@ -118,7 +117,7 @@ DFUHandle::Result DFUHandle::Impl::MemoryErase(uint32_t Add)
     {
         dfu_initiated = true;
         Add -= addr_offset_;
-        hw_->qspi.Erase(Add, Add + sector_size_);
+        qspi_->Erase(Add, Add + sector_size_);
         return Result::OK;
     }
 
@@ -130,7 +129,7 @@ DFUHandle::Result DFUHandle::Impl::MemoryWrite(uint8_t *src, uint8_t *dest, uint
     if (System::GetMemoryRegion((uint32_t)dest) == System::MemoryRegion::QSPI)
     {
         uint32_t write_addr = (uint32_t)dest - addr_offset_;
-        hw_->qspi.Write(write_addr, Len, src);
+        qspi_->Write(write_addr, Len, src);
         data_written_ += Len;
         return Result::OK;
     }
@@ -282,45 +281,15 @@ extern "C"
 // DFUHandle::Impl -> DFUHandle
 /////////////////////////////////////////////////
 
-DFUHandle::Result DFUHandle::Init(DaisySeed *seed)
+DFUHandle::Result DFUHandle::Init(QSPIHandle* qspi)
 {
-    state_ = State::WAITING_ON_TIMEOUT;
-    timeout_start_ = System::GetNow();
-
-    pwm_tick_ = timeout_start_;
-    angle_ = 0;
-
-    hw_ = seed;
     pimpl_ = &dfu_impl;
-    return pimpl_->Init(seed);
+    return pimpl_->Init(qspi);
 }
 
 DFUHandle::Result DFUHandle::DeInit()
 {
     return pimpl_->DeInit();
-}
-
-bool DFUHandle::PollJump(bool extension_button, bool delay_timeout)
-{
-    // Prevents a jump during DFU download
-    if (pimpl_->dfu_initiated)
-        state_ = State::WAITING_ON_DFU;
-
-    if (extension_button)
-    {
-        state_ = State::WAITING_ON_DFU;
-    }
-
-    bool timeout_elapsed = System::GetNow() - timeout_start_ > timeout_;
-    if (pimpl_->dfu_complete || (timeout_elapsed && state_ == State::WAITING_ON_TIMEOUT && !delay_timeout))
-    {
-        // If this method is called again, then the program failed to load, meaning
-        // there's likely no program in flash
-        state_ = State::WAITING_ON_DFU;
-        return true;
-    }
-
-    return false;
 }
 
 bool DFUHandle::GetDfuComplete()
