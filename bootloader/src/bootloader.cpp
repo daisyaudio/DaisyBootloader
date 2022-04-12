@@ -21,11 +21,11 @@ static constexpr uint32_t INVALID_ADDRESS = 0xFFFFFFFF;
 
 Bootloader::Result Bootloader::Init(DaisySeed &seed)
 {
-  // dfu.Init(seed);
-  hw_ = &seed;
-
-  pwm_tick_ = System::GetNow();
+  timeout_start_ = System::GetNow();
+  pwm_tick_ = timeout_start_;
   angle_ = -M_PI / 4; // LED will start at 0 like this
+
+  hw_ = &seed;
 
   // Zero fill the first few addresses to avoid reinit bugs
   for (size_t i = 0; i < 32; i++)
@@ -46,18 +46,26 @@ Bootloader::Result Bootloader::Init(DaisySeed &seed)
   dsy_gpio_pin button{dsy_gpio_port::DSY_GPIOG, 3};
   boot_button_.Init(button, 1000, Switch::TYPE_MOMENTARY, Switch::POLARITY_NORMAL, Switch::PULL_NONE);
 
-  mounted_media_ = FatfsMount::NONE;
-  state_ = State::INITIAL_DELAY;
-
   boot_button_pressed_ = false;
   downloading_binary_ = false;
 
-  sd_initialized_ = false;
-  usb_initialized_ = false;
-
+  // SD interface init
+  SdmmcHandler::Config sd_cfg;
+  sd_cfg.Defaults();
+  sd_.Init(sd_cfg);
   sd_skip_ = false;
+
+  // USB interface init
+  USBHostHandle::Config config;
+  msd_.Init(config);
   usb_skip_ = false;
 
+  fsi_.Init(FatFSInterface::Config::MEDIA_USB | FatFSInterface::Config::MEDIA_SD);
+
+  InitDFU();
+
+  state_ = State::CHECK_SD;
+  
   return Result::OK;
 }
 
@@ -66,7 +74,7 @@ Bootloader::Result Bootloader::InitDFU()
   if (!dfu_initialized_)
   {
     dfu_initialized_ = true;
-    return (Result) dfu.Init(hw_);
+    return (Result) dfu.Init(&hw_->qspi);
   }
   
   return Result::OK;
@@ -221,7 +229,7 @@ void Bootloader::ErrorLed()
     if (error_step_ >= (uint32_t)(error_code_ * 2) + 1)
     {
       do_error_ = false;
-      dfu.ResetPoll();
+      ResetTimeout();
     }
   }
 }
@@ -259,10 +267,6 @@ void Bootloader::LoopProcess()
 {
   switch (state_)
   {
-    case State::INITIAL_DELAY:
-      System::Delay(250);
-      state_ = State::CHECK_SD;
-      break;
     case State::CHECK_SD:
     {
       const State next_state = State::CHECK_USB;
@@ -272,7 +276,10 @@ void Bootloader::LoopProcess()
         break;
       }
 
-      FatfsResult res = TryLoadingSD();
+      FatFS_Path_ = fsi_.GetSDPath();
+      FatFS_Obj_ = &fsi_.GetSDFileSystem();
+
+      FatfsResult res = SearchBin();
 
       if (res == FatfsResult::ERROR)
       {
@@ -298,20 +305,29 @@ void Bootloader::LoopProcess()
       {
         state_ = next_state;
       }
+      break;
     }
-    break;
-
     case State::CHECK_USB:
     {
-      const State next_state = State::DEINIT_FATFS;
+      const State next_state = State::CHECK_DFU;
       if (usb_skip_)
       {
         state_ = next_state;
         break;
       }
-        
 
-      FatfsResult res = TryLoadingUSB();
+      FatFS_Path_ = fsi_.GetUSBPath();
+      FatFS_Obj_ = &fsi_.GetUSBFileSystem();
+
+      msd_.Process();
+
+      if (!msd_.GetReady())
+      {
+        state_ = next_state;
+        break;
+      }
+
+      FatfsResult res = SearchBin();
 
       if (res == FatfsResult::ERROR)
       {
@@ -335,47 +351,37 @@ void Bootloader::LoopProcess()
       {
         state_ = next_state;
       }
-    }
-    break;
-
-    case State::DEINIT_FATFS:
-      // DeinitFatfs();
-      // Fallthrough
-    case State::INIT_DFU:
-      InitDFU();
-
-      // In the case where an error is encountered during download from media,
-      // this should be reset
-      downloading_binary_ = false;
-      state_ = State::AWAIT_DFU;
       break;
-
-    default:
-    case State::AWAIT_DFU:
+    }
+    case State::CHECK_DFU:
     {
-      if (dfu_initialized_)
+      bool dfu_done = dfu.GetDfuComplete();
+
+      if (dfu_done)
       {
-        bool load_program = dfu.PollJump(boot_button_pressed_, do_error_);
+        DeinitFatfs();
+        LoadProgramAndJump(7);
 
-        if (load_program)
-        {
-          DeinitFatfs();
-          LoadProgramAndJump(7);
-
-          state_ = State::RESET_DFU;
-          break;
-        }
+        DeinitDFU();
+        InitDFU();
+        break;
       }
-      state_ = State::CHECK_SD;
+      state_ = State::CHECK_TIMEOUT;
+      break;
     }
-    break;
-
-    case State::RESET_DFU:
+    case State::CHECK_TIMEOUT:
     {
-      DeinitDFU();
-      state_ = State::INIT_DFU;
+      bool timeout_elapsed = (System::GetNow() - timeout_start_ > timeout_);
+
+      if (timeout_elapsed && !do_error_ && !boot_button_pressed_)
+      {
+        DeinitFatfs();
+        LoadProgramAndJump(8);
+      }
+
+      state_ = State::CHECK_SD;
+      break;
     }
-    break;
   }
 }
 
@@ -388,7 +394,7 @@ void Bootloader::UpdateLog(bool success, const char *attempted_file, uint32_t ad
   address += QSPI_INITIAL;
   // create / update the log
   size_t log_number = 1;
-  if (f_open(&FatfsFile_, "daisy_boot_log.txt", FA_READ | FA_OPEN_EXISTING) == FR_OK)
+  if (f_open(&FatfsFile_, BOOTLOADER_LOG_NAME, FA_READ | FA_OPEN_EXISTING) == FR_OK)
   {
     // The file exists, so we need to count how many entries it has.
     // Newlines will be our proxy for this.
@@ -404,7 +410,7 @@ void Bootloader::UpdateLog(bool success, const char *attempted_file, uint32_t ad
     f_close(&FatfsFile_);
   }
 
-  if (f_open(&FatfsFile_, "daisy_boot_log.txt", FA_WRITE | FA_OPEN_APPEND) == FR_OK)
+  if (f_open(&FatfsFile_, BOOTLOADER_LOG_NAME, FA_WRITE | FA_OPEN_APPEND) == FR_OK)
   {
     UINT data_to_write;
     UINT data_written;
@@ -588,7 +594,7 @@ Bootloader::FatfsResult Bootloader::SearchBin()
     FILINFO info;
     FRESULT result = FR_OK;
 
-    if (f_opendir(&dir, FatFS_Path_) != FR_OK)
+    if (f_opendir(&dir, FatFS_Path_) != FR_OK || f_chdir(FatFS_Path_) != FR_OK)
     {
       return FatfsResult::ERROR;
     }
@@ -618,73 +624,6 @@ Bootloader::FatfsResult Bootloader::SearchBin()
 
 void Bootloader::DeinitFatfs()
 {
-  fsi_.DeInit();
-
-  if (sd_initialized_)
-  {
-    // run sd deinit
-  }
-
-  if (usb_initialized_)
-  {
-    msd_.Deinit();
-    usb_initialized_ = false;
-  }
-}
-
-Bootloader::FatfsResult Bootloader::TryLoadingSD()
-{
-  if (mounted_media_ != FatfsMount::SD)
-  {
-    fsi_.DeInit();
-
-    // Init SD Card
-    if (!sd_initialized_)
-    {
-      SdmmcHandler::Config sd_cfg;
-      sd_cfg.Defaults();
-      sd_.Init(sd_cfg);
-      sd_initialized_ = true;
-    }
-
-    fsi_.Init(FatFSInterface::Config::MEDIA_SD);
-
-    FatFS_Path_ = fsi_.GetSDPath();
-    FatFS_Obj_ = &fsi_.GetSDFileSystem();
-
-    mounted_media_ = FatfsMount::SD;
-  }
-
-  return SearchBin();
-}
-
-Bootloader::FatfsResult Bootloader::TryLoadingUSB()
-{
-  if (mounted_media_ != FatfsMount::USB)
-  {
-    fsi_.DeInit();
-
-    if (!usb_initialized_)
-    {
-      USBHostHandle::Config config;
-      msd_.Init(config);
-      usb_initialized_ = true;
-    }
-
-    fsi_.Init(FatFSInterface::Config::MEDIA_USB);
-
-    FatFS_Path_ = fsi_.GetUSBPath();
-    FatFS_Obj_ = &fsi_.GetUSBFileSystem();
-
-    mounted_media_ = FatfsMount::USB;
-  }
-
-  msd_.Process();
-
-  if (!msd_.GetReady())
-  {
-    return FatfsResult::ABSENT;
-  }
-
-  return SearchBin();
+  // TODO -- add sd deinit
+  msd_.Deinit();
 }

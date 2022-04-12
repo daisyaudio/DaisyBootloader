@@ -44,13 +44,10 @@ class Bootloader
 
     enum State
     {
-      INITIAL_DELAY = 0,
-      CHECK_SD,
+      CHECK_SD = 0,
       CHECK_USB,
-      DEINIT_FATFS,
-      INIT_DFU,
-      AWAIT_DFU,
-      RESET_DFU,
+      CHECK_DFU,
+      CHECK_TIMEOUT,
     };
 
     Bootloader() {}
@@ -93,6 +90,8 @@ class Bootloader
     void ErrorLed();
     void HappyLed();
 
+    void ResetTimeout() { timeout_start_ = System::GetNow(); }
+
     enum FatfsResult
     {
       ABSENT,
@@ -125,9 +124,6 @@ class Bootloader
     FatFSInterface fsi_;
     USBHostHandle msd_;
 
-    FatfsMount mounted_media_;
-    bool sd_initialized_;
-    bool usb_initialized_;
     bool sd_skip_;
     bool usb_skip_;
     FIL FatfsFile_;
@@ -138,7 +134,7 @@ class Bootloader
 
     static constexpr uint32_t HAPPY_BLINKS = 10;
     static constexpr uint32_t HAPPY_PERIOD_MS = 50;
-    static constexpr uint32_t ERROR_PERIOD_MS = 600;
+    static constexpr uint32_t ERROR_PERIOD_MS = 200;
 
     DaisySeed *hw_;
 
@@ -166,6 +162,9 @@ class Bootloader
     static constexpr uint32_t sine_hz_ = 1.f;
     float angle_;
     uint32_t pwm_tick_;
+
+    static constexpr uint32_t timeout_ = 2000; // 0.9 seconds
+    uint32_t timeout_start_;
 };
 
 /** @} */
