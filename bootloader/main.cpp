@@ -29,6 +29,8 @@ int main(void)
 
 	hw.StartAudio(AudioCallback);
 
+	boot.IoInit();
+
 	while(1) 
 	{
 		boot.LoopProcess();

@@ -49,6 +49,15 @@ Bootloader::Result Bootloader::Init(DaisySeed &seed)
   boot_button_pressed_ = false;
   downloading_binary_ = false;
 
+  state_ = State::CHECK_SD;
+  
+  return Result::OK;
+}
+
+Bootloader::Result Bootloader::IoInit()
+{ 
+  InitDFU();
+
   // SD interface init
   SdmmcHandler::Config sd_cfg;
   sd_cfg.Defaults();
@@ -62,10 +71,6 @@ Bootloader::Result Bootloader::Init(DaisySeed &seed)
 
   fsi_.Init(FatFSInterface::Config::MEDIA_USB | FatFSInterface::Config::MEDIA_SD);
 
-  InitDFU();
-
-  state_ = State::CHECK_SD;
-  
   return Result::OK;
 }
 
@@ -110,30 +115,30 @@ uint32_t Bootloader::FillTargetMemory()
 
   switch (mem)
   {
-  case System::SRAM_D1:
-  {
-    // sram_program = (uint8_t*) System::kSramStart;
-    for (size_t i = 0; i < sizeof(sram_program); i++)
+    case System::SRAM_D1:
     {
-      sram_program[i] = qspi_buffer[i];
+      // sram_program = (uint8_t*) System::kSramStart;
+      for (size_t i = 0; i < sizeof(sram_program); i++)
+      {
+        sram_program[i] = qspi_buffer[i];
+      }
+      hw_->qspi.DeInit();
+      return (uint32_t)sram_program;
     }
-    hw_->qspi.DeInit();
-    return (uint32_t)sram_program;
-  }
-  case System::QSPI:
-  {
-    // WARNING -- this will need to change with multi-programs
-    // (should be the beginning of the program, not the memory)
-    return QSPI_BASE + System::kQspiBootloaderOffset;
-  }
-  default:
-  {
-    // If we got here, then the stack address is valid, but the
-    // entry point is not, meaning the user should know their
-    // build isn't going to work
-    TriggerError(1);
-    return INVALID_ADDRESS;
-  }
+    case System::QSPI:
+    {
+      // WARNING -- this will need to change with multi-programs
+      // (should be the beginning of the program, not the memory)
+      return QSPI_BASE + System::kQspiBootloaderOffset;
+    }
+    default:
+    {
+      // If we got here, then the stack address is valid, but the
+      // entry point is not, meaning the user should know their
+      // build isn't going to work
+      TriggerError(1);
+      return INVALID_ADDRESS;
+    }
   }
 
   return INVALID_ADDRESS;
@@ -372,8 +377,9 @@ void Bootloader::LoopProcess()
     case State::CHECK_TIMEOUT:
     {
       bool timeout_elapsed = (System::GetNow() - timeout_start_ > timeout_);
+      bool dfu_ongoing = dfu.GetDfuInitiated();
 
-      if (timeout_elapsed && !do_error_ && !boot_button_pressed_)
+      if (timeout_elapsed && !do_error_ && !boot_button_pressed_ && !dfu_ongoing)
       {
         DeinitFatfs();
         LoadProgramAndJump(8);
@@ -594,10 +600,12 @@ Bootloader::FatfsResult Bootloader::SearchBin()
     FILINFO info;
     FRESULT result = FR_OK;
 
-    if (f_opendir(&dir, FatFS_Path_) != FR_OK || f_chdir(FatFS_Path_) != FR_OK)
-    {
+    if (f_opendir(&dir, FatFS_Path_) != FR_OK)
       return FatfsResult::ERROR;
-    }
+
+    if (f_chdrive(FatFS_Path_) != FR_OK)
+      return FatfsResult::ERROR;
+
     do
     {
       result = f_readdir(&dir, &info);

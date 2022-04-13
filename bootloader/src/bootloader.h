@@ -59,6 +59,13 @@ class Bootloader
      */
     Result Init(DaisySeed &seed);
 
+    /** A separate initialization for IO that takes some time.
+     *  Should be called after Init and before any LoopProcess calls.
+     *  This permits an immediate interface  startup so the bootloader
+     *  _feels_ fast.
+     */
+    Result IoInit();
+
     /** Handles audio and interface related processes. Currently
      *  only updates the LED and button states, but may include
      *  audio-based firmware updating in the future.
