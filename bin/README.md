@@ -1,5 +1,9 @@
 # Changelog
 
+## v5.4.0
+* USB detection time increased by around 1 second
+* Logical flow has been simplified
+
 ## v5.3.0
 * Adjusts state machine to check SD and USB sources in a loop, meaning they're now hot-pluggable and should also be more reliable
 
