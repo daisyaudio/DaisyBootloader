@@ -170,7 +170,7 @@ class Bootloader
     float angle_;
     uint32_t pwm_tick_;
 
-    static constexpr uint32_t timeout_ = 2000; // 0.9 seconds
+    static constexpr uint32_t timeout_ = 2000; // 2 seconds
     uint32_t timeout_start_;
 };
 
