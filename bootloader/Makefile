@@ -8,9 +8,9 @@ $(wildcard src/*.cpp)
 USE_FATFS = 1
 
 # Modification flag for using external USB port as DFU
-C_DEFS += -DDSY_DFU_USE_EXT_USB=1
+#C_DEFS += -DDSY_DFU_USE_EXT_USB=1
 # Modify default boot timeout
-C_DEFS += -DDSY_BOOT_TIMEOUT_MS=200
+#C_DEFS += -DDSY_BOOT_TIMEOUT_MS=200
 
 C_INCLUDES = -Isrc
 
@@ -27,6 +27,7 @@ LDSCRIPT = boot_linker.lds
 
 # WARNING -- an opt of -O3 causes the jump to fail and makes USB connectivity unreliable
 OPT = -O0
+DEBUG=1
 
 # CFLAGS += -DUSBD_SUPPORT_USER_STRING_DESC=1
 
