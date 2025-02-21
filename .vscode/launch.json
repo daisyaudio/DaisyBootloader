@@ -1,6 +1,90 @@
 {
   "configurations": [
     {
+      "cwd": "${workspaceRoot}",
+      "device": "STM32H750IB",
+      "executable": "${workspaceRoot}/bootloader/build/main.elf",
+      "interface": "swd",
+      "name": "Bootloader Debug (J-Link)",
+      "osx": {
+        "armToolchainPath": "/Applications/ArmGNUToolchain/12.3.rel1/arm-none-eabi/bin",
+        "serverpath": "/Applications/SEGGER/JLink/JLinkGDBServerCLExe"
+      },
+      "preLaunchTask": "Build Project",
+      "request": "launch",
+      "rttConfig": {
+        "address": "auto",
+        "decoders": [
+          {
+            "port": 0.000000,
+            "type": "console"
+          }
+        ],
+        "enabled": true
+      },
+      "runToEntryPoint": "main",
+      "serialNumber": "",
+      "servertype": "jlink",
+      "svdFile": "${workspaceFolder}/.vscode/STM32H750x.svd",
+      "type": "cortex-debug",
+    },
+    {
+      "cwd": "${workspaceRoot}",
+      "device": "STM32H750IB",
+      "executable": "${workspaceRoot}/TestApp/build/TestApp.elf",
+      "interface": "swd",
+      "name": "Test App Debug (Launch)",
+      "osx": {
+        "armToolchainPath": "/Applications/ArmGNUToolchain/12.3.rel1/arm-none-eabi/bin",
+        "serverpath": "/Applications/SEGGER/JLink/JLinkGDBServerCLExe"
+      },
+      "preLaunchTask": "Build Project",
+      "request": "launch",
+      "rttConfig": {
+        "address": "auto",
+        "decoders": [
+          {
+            "port": 0.000000,
+            "type": "console"
+          }
+        ],
+        "enabled": true
+      },
+      "runToEntryPoint": "main",
+      "serialNumber": "",
+      "servertype": "jlink",
+      "svdFile": "${workspaceFolder}/.vscode/STM32H750x.svd",
+      "type": "cortex-debug",
+    },
+    {
+      "cwd": "${workspaceRoot}",
+      "device": "STM32H750IB",
+      "executable": "${workspaceRoot}/TestApp/build/TestApp.elf",
+      "interface": "swd",
+      "name": "Test App Debug (Attach)",
+      "osx": {
+        "armToolchainPath": "/Applications/ArmGNUToolchain/12.3.rel1/arm-none-eabi/bin",
+        "serverpath": "/Applications/SEGGER/JLink/JLinkGDBServerCLExe"
+      },
+      "preLaunchTask": "Build Project",
+      "request": "attach",
+      "rttConfig": {
+        "address": "auto",
+        "decoders": [
+          {
+            "port": 0.000000,
+            "type": "console"
+          }
+        ],
+        "enabled": true
+      },
+      "runToEntryPoint": "main",
+      "serialNumber": "",
+      "servertype": "jlink",
+      "svdFile": "${workspaceFolder}/.vscode/STM32H750x.svd",
+      "type": "cortex-debug",
+    },
+    {
       "configFiles": [
         "interface/stlink.cfg",
         "target/stm32h7x.cfg"
