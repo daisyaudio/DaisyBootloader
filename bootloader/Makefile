@@ -45,11 +45,16 @@ TARGET = dsy_bootloader_v$(VERSION_MAJ)_$(VERSION_MIN)${TARGET_SUFFIX}
 
 # Sources
 CPP_SOURCES = main.cpp \
-$(wildcard src/*.cpp)
+$(wildcard ../shared/*.cpp)
+#$(wildcard src/*.cpp)
+
+# moved bootloader related files into the shared/ dir so other "custom" bootloaders are easier to manage..
+#$(wildcard src/*.cpp)
 
 USE_FATFS = 1
 
-C_INCLUDES = -Isrc
+C_INCLUDES = -Isrc \
+						 -I../shared
 
 C_SOURCES += \
 ../cube_dfu/Middlewares/ST/STM32_USB_Device_Library/Class/DFU/Src/usbd_dfu.c \
