@@ -405,6 +405,10 @@ void Bootloader::AudioProcess(AudioHandle::InputBuffer in, AudioHandle::OutputBu
 
 void Bootloader::LoopProcess()
 {
+  // Always run this loop -- it will be no-op if the dfu is not busy
+  dfu.ProcessIoRequests();
+
+  // Handle switch case
   switch (state_)
   {
   case State::CHECK_SD:
