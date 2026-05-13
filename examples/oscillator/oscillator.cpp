@@ -15,43 +15,20 @@ static float render_osc() {
   return out;
 }
 
-uint8_t DSY_SDRAM_BSS array[8];
-uint32_t DSY_QSPI_BSS program[8];
-
-static void AudioCallback(AudioHandle::InterleavingInputBuffer in,
-                          AudioHandle::InterleavingOutputBuffer out,
-                          size_t size) {
-  for (size_t i = 0; i < size; i += 2) {
-    out[i] = out[i + 1] = render_osc();
+static void AudioCallback(AudioHandle::InputBuffer in,
+                          AudioHandle::OutputBuffer out, size_t size) {
+  for (size_t i = 0; i < size; i++) {
+    out[0][i] = out[1][i] = render_osc();
   }
 }
 
 int main(void) {
-  hw.Init();
+  hw.Init(true);
 
-  for (int i = 0; i < 8; i++) {
-    array[i] = i;
-  }
-
-  bool working = true;
-  for (int i = 0; i < 8; i++) {
-    if (array[i] != i)
-      working = false;
-  }
-
-  if (program[0] != 0x20020000)
-    working = false;
-
-  // start callback
   hw.StartAudio(AudioCallback);
 
-  bool ledstate = false;
   while (1) {
-
-    if (working) {
-      hw.SetLed(ledstate);
-      ledstate = !ledstate;
-      hw.DelayMs(250);
-    }
+    // Blink quickly
+    hw.SetLed((System::GetNow() & 255) < 127);
   }
 }

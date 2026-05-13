@@ -1,3 +1,5 @@
-Generates sine wave output.
+# Oscillator
 
-This also tests the SDRAM and QSPI peripherals!
+Basic sine wave oscillator example built for the bootloader with the QSPI app-type.
+
+This program will be stored in, and executed from the Daisy's QSPI flash.

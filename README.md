@@ -44,8 +44,12 @@ the bootloader
 
 ## Development and Debugging
 
-the `.vscode/` directory contains tasks for building the default configuration,
+The `.vscode/` directory contains tasks for building the default configuration,
 and debug configurations for the bootloader and examples.
+
+When attempting to debug applications running on the bootloader, it is important to progarm the Daisy with the example using supported bootloader methods prior to attempting to launch the debugger.
+At this time, the debug launch commands _do not_ program the application into the Daisy's QSPI flash, meaning the debugger may attach to out-dated, or incorrect firmware if the binary is not loaded through the bootloader first.
+
 
 ## Customization
 

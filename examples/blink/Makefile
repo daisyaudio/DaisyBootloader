@@ -1,18 +1,16 @@
 # Project Name
-TARGET = Blink
+TARGET = blink
 
 # Sources
 CPP_SOURCES = main.cpp
-
-APP_MODE=BOOT_SRAM
 
 # Library Locations
 LIBDAISY_DIR = ../../libDaisy
 
 # Linker
+APP_TYPE=BOOT_SRAM
 # APP_TYPE = BOOT_QSPI
-LDSCRIPT = sram_linker.lds
-#C_DEFS += -DBOOT_APP
+# LDSCRIPT = sram_linker.lds
 
 OPT = -O0
 
