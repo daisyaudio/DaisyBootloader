@@ -10,7 +10,7 @@
                 "armToolchainPath": "/Applications/ArmGNUToolchain/12.3.rel1/arm-none-eabi/bin",
                 "serverpath": "/Applications/SEGGER/JLink/JLinkGDBServerCLExe"
             },
-            "preLaunchTask": "Build Project",
+            "preLaunchTask": "Build Bootloader",
             "request": "launch",
             "rttConfig": {
                 "address": "auto",
@@ -26,6 +26,37 @@
             "serialNumber": "",
             "servertype": "jlink",
             "svdFile": "${workspaceFolder}/.vscode/STM32H750x.svd",
+            "type": "cortex-debug",
+        },
+        {
+            "name": "Debug Bootloader (ST-Link)",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32h7x.cfg"
+            ],
+            "cwd": "${workspaceFolder}",
+            "debuggerArgs": [
+                "-d",
+                "${workspaceRoot}"
+            ],
+            "executable": "${workspaceRoot}/bootloader/build/dsy_bootloader_v6_4.elf",
+            "interface": "swd",
+            "openOCDLaunchCommands": [
+                "init",
+                "reset init",
+                "gdb_breakpoint_override hard"
+            ],
+            "preRestartCommands": [
+                "load",
+                "enable breakpoint",
+                "monitor reset"
+            ],
+            "preLaunchTask": "Build Bootloader",
+            "request": "launch",
+            "runToEntryPoint": "main",
+            "servertype": "openocd",
+            "showDevDebugOutput": "both",
+            "svdFile": "${workspaceRoot}/.vscode/STM32H750x.svd",
             "type": "cortex-debug",
         },
         {
@@ -56,6 +87,36 @@
             "type": "cortex-debug",
         },
         {
+            "name": "Debug Blink (ST-Link)",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32h7x.cfg"
+            ],
+            "cwd": "${workspaceFolder}",
+            "debuggerArgs": [
+                "-d",
+                "${workspaceRoot}"
+            ],
+            "executable": "${workspaceRoot}/examples/blink/build/blink.elf",
+            "interface": "swd",
+            "openOCDLaunchCommands": [
+                "init",
+                "reset init",
+                "gdb_breakpoint_override hard"
+            ],
+            "preRestartCommands": [
+                "load",
+                "enable breakpoint",
+                "monitor reset"
+            ],
+            "request": "launch",
+            "runToEntryPoint": "main",
+            "servertype": "openocd",
+            "showDevDebugOutput": "both",
+            "svdFile": "${workspaceRoot}/.vscode/STM32H750x.svd",
+            "type": "cortex-debug",
+        },
+        {
             "name": "Debug Oscillator (J-Link)",
             "cwd": "${workspaceRoot}",
             "device": "STM32H750IB",
@@ -80,6 +141,36 @@
             "serialNumber": "",
             "servertype": "jlink",
             "svdFile": "${workspaceFolder}/.vscode/STM32H750x.svd",
+            "type": "cortex-debug",
+        },
+        {
+            "name": "Debug Oscillator (ST-Link)",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32h7x.cfg"
+            ],
+            "cwd": "${workspaceFolder}",
+            "debuggerArgs": [
+                "-d",
+                "${workspaceRoot}"
+            ],
+            "executable": "${workspaceRoot}/examples/oscillator/build/oscillator.elf",
+            "interface": "swd",
+            "openOCDLaunchCommands": [
+                "init",
+                "reset init",
+                "gdb_breakpoint_override hard"
+            ],
+            "preRestartCommands": [
+                "load",
+                "enable breakpoint",
+                "monitor reset"
+            ],
+            "request": "attach",
+            "runToEntryPoint": "main",
+            "servertype": "openocd",
+            "showDevDebugOutput": "both",
+            "svdFile": "${workspaceRoot}/.vscode/STM32H750x.svd",
             "type": "cortex-debug",
         },
     ],
