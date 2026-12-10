@@ -50,12 +50,30 @@ public:
     /** Handles the I/O  */
     Result ProcessIoRequests();
 
+    /** True from the moment an erase or write is queued until
+     *  ProcessIoRequests has carried it out. */
+    bool IoPending() const { return io_state.busy; }
+
+    /** How long the host should wait before asking again whether the
+     *  pending operation has finished, in milliseconds. */
+    uint32_t IoPendingPollMs() const
+    {
+        return io_state.type == IoStatus::Type::Erase ? erase_repoll_ms_
+                                                      : write_repoll_ms_;
+    }
+
     bool dfu_complete;
     bool dfu_initiated;
 
 private:
     static constexpr uint32_t addr_offset_ = 0x90000000U;
     static constexpr uint32_t sector_size_ = 0x10000U;
+
+    // Poll intervals given to the host while an operation is still pending
+    // after the wait it was first told (see DfuSetup). Short, because by then
+    // the operation is already overdue.
+    static constexpr uint32_t write_repoll_ms_ = 1;
+    static constexpr uint32_t erase_repoll_ms_ = 10;
 
 
     // New stuff for managing blocking I/O in a safer location
@@ -90,6 +108,65 @@ private:
 
 // Global dfu handle
 DFUHandle::Impl dfu_impl;
+
+// The class driver given to the USB stack: ST's DFU class, with DfuSetup in
+// front of its Setup handler.
+static USBD_ClassTypeDef dfu_class;
+static uint8_t dfu_busy_status[DFU_STATUS_DEPTH];
+
+extern "C"
+{
+    /** Keeps the host waiting for as long as a flash operation is pending.
+     *
+     *  MemoryErase and MemoryWrite only queue the operation; the main loop
+     *  carries it out. The DFU class asks MemoryStatus for a poll timeout
+     *  before the operation is even queued, and on the host's next
+     *  DFU_GETSTATUS goes straight to dfuDNLOAD-IDLE without asking anyone
+     *  whether the operation has finished. The host then sends its next
+     *  request, and if the operation took longer than the timeout it was
+     *  given, that request finds the single request slot still occupied, is
+     *  refused, and the download fails.
+     *
+     *  The DFU specification's answer is for the device to reply dfuDNBUSY
+     *  again, with a new poll timeout, until the block is done. So that one
+     *  DFU_GETSTATUS -- class in dfuDNLOAD-SYNC with nothing left to issue,
+     *  and an operation still pending -- is answered here, leaving the class
+     *  where it is. Everything else goes to the class untouched.
+     */
+    static uint8_t DfuSetup(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req)
+    {
+        USBD_DFU_HandleTypeDef *hdfu
+            = (USBD_DFU_HandleTypeDef *)pdev->pClassDataCmsit[pdev->classId];
+
+        if (hdfu != NULL
+            && (req->bmRequest & USB_REQ_TYPE_MASK) == USB_REQ_TYPE_CLASS
+            && req->bRequest == DFU_GETSTATUS
+            && hdfu->dev_state == DFU_STATE_DNLOAD_SYNC
+            && hdfu->wlength == 0U
+            && dfu_impl.IoPending())
+        {
+            const uint32_t poll_ms = dfu_impl.IoPendingPollMs();
+            dfu_busy_status[0] = DFU_ERROR_NONE;                  // bStatus
+            dfu_busy_status[1] = (uint8_t)(poll_ms & 0xffU);      // bwPollTimeout
+            dfu_busy_status[2] = (uint8_t)((poll_ms >> 8) & 0xffU);
+            dfu_busy_status[3] = (uint8_t)((poll_ms >> 16) & 0xffU);
+            dfu_busy_status[4] = DFU_STATE_DNLOAD_BUSY;           // bState
+            dfu_busy_status[5] = 0;                               // iString
+            (void)USBD_CtlSendData(pdev, dfu_busy_status, DFU_STATUS_DEPTH);
+            return (uint8_t)USBD_OK;
+        }
+
+        return USBD_DFU.Setup(pdev, req);
+    }
+}
+
+/** ST's DFU class with our Setup handler in place of its own. */
+static USBD_ClassTypeDef *DfuClass()
+{
+    dfu_class       = USBD_DFU;
+    dfu_class.Setup = DfuSetup;
+    return &dfu_class;
+}
 
 
 DFUHandle::Result DFUHandle::Impl::Init(QSPIHandle* qspi)
@@ -306,7 +383,7 @@ DFUHandle::Result DFUHandle::Impl::USBInit_FS()
     {
         return Result::ERR;
     }
-    if (USBD_RegisterClass(&hUsbDeviceFS, &USBD_DFU) != USBD_OK)
+    if (USBD_RegisterClass(&hUsbDeviceFS, DfuClass()) != USBD_OK)
     {
         return Result::ERR;
     }
@@ -328,7 +405,7 @@ DFUHandle::Result DFUHandle::Impl::USBInit_HS()
     {
         return Result::ERR;
     }
-    if(USBD_RegisterClass(&hUsbDeviceHS, &USBD_DFU) != USBD_OK)
+    if(USBD_RegisterClass(&hUsbDeviceHS, DfuClass()) != USBD_OK)
     {
         return Result::ERR;
     }
