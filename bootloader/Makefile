@@ -69,9 +69,17 @@ C_INCLUDES += $(EXTRA_C_DEFS)
 
 LDSCRIPT = boot_linker.lds
 
-# WARNING -- an opt of -O3 causes the jump to fail and makes USB connectivity unreliable
-OPT = -O2
+# Optimised for size: internal flash is 128K, and at -O2 or -O3 the bootloader
+# fills nearly all of it.
+OPT = -Os
 DEBUG=1
+
+# Most of the image is libDaisy, so the bootloader builds its own copy of the
+# library, at the same OPT, into its own directory (see the end of this file).
+# The copy in $(LIBDAISY_DIR)/build, which applications link, is neither used
+# nor touched.
+LIBDAISY_BUILD ?= libdaisy/build
+LIBDIR = -L$(LIBDAISY_BUILD)
 
 # CFLAGS += -DUSBD_SUPPORT_USER_STRING_DESC=1
 
@@ -81,3 +89,15 @@ DEBUG=1
 # Core location, and generic Makefile.
 SYSTEM_FILES_DIR = $(LIBDAISY_DIR)/core
 include $(SYSTEM_FILES_DIR)/Makefile
+
+# The bootloader's own libDaisy.  libDaisy's makefile tracks its own
+# dependencies, so it is asked on every build; the bootloader relinks only
+# when the library has actually changed.  `make clean` leaves it in place.
+$(BUILD_DIR)/$(TARGET).elf: $(LIBDAISY_BUILD)/libdaisy.a
+
+$(LIBDAISY_BUILD)/libdaisy.a: FORCE
+	@mkdir -p $(LIBDAISY_BUILD)
+	$(MAKE) -C $(LIBDAISY_DIR) BUILD_DIR=$(abspath $(LIBDAISY_BUILD)) OPT=$(OPT)
+
+.PHONY: FORCE
+FORCE:
